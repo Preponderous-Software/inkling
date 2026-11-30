@@ -172,14 +172,77 @@ export function strip(doc, labels, width, height = 0.24) {
   return done(g, W, H);
 }
 
+// The Furnace's board: the job, the temperature, the model's bets as bars, the three draws.
+export function furnBoard(doc, {job, jobN, jobs, temp, bars, draws, message, good}) {
+  const W = 1600, H = Math.round(W * 2.1 / 5.8);
+  const [, g] = canvas(doc, W, H);
+  g.fillStyle = "#24170f"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#e7b98a"; g.font = `600 24px ${MONO}`; g.fillText(`JOB ${jobN + 1} OF ${jobs}  ·  ${job.title.toUpperCase()}`, 50, 54);
+  g.fillStyle = "#f3e7d8"; g.font = `400 32px ${SERIF}`; g.fillText(job.ask, 50, 100);
+  // the dial reading
+  g.fillStyle = "#e7b98a"; g.font = `600 24px ${MONO}`; g.fillText("TEMPERATURE", 50, 160);
+  const heat = Math.min(1, temp / 2.6);
+  g.fillStyle = `rgb(${Math.round(150 + 105 * heat)},${Math.round(120 - 40 * heat)},${Math.round(60 - 30 * heat)})`;
+  g.font = `700 104px ${SERIF}`; g.fillText(temp.toFixed(1), 50, 262);
+  // the bets for the next word after the prompt
+  g.fillStyle = "#e7b98a"; g.font = `600 24px ${MONO}`; g.fillText(`ITS BETS FOR THE WORD AFTER “${job.prompt.toUpperCase()}”`, 330, 160);
+  const rows = [...bars.top, {w: "anything else", p: bars.rest, rest: true}];
+  rows.forEach((r, i) => {
+    const y = 178 + i * 31, bw = Math.max(2, r.p * 520);
+    g.fillStyle = r.rest ? "#6e5646" : "#e08a3c"; g.fillRect(560, y, bw, 22);
+    g.fillStyle = r.rest ? "#bfa58f" : "#f3e7d8"; g.font = `600 22px ${MONO}`; g.textAlign = "right"; g.fillText(r.w, 545, y + 19);
+    g.textAlign = "left"; g.fillText(`${Math.round(r.p * 100)}%`, 570 + bw, y + 19);
+  });
+  // the draws
+  g.fillStyle = "#e7b98a"; g.font = `600 24px ${MONO}`; g.fillText("THREE DRAWS AT THIS TEMPERATURE", 1150, 160);
+  g.font = `400 26px ${SERIF}`;
+  if (!draws) { g.fillStyle = "#9c8573"; g.font = `italic 28px ${SERIF}`; g.fillText("Pump the bellows to draw.", 1150, 205); }
+  else {
+    let y = 200;
+    for (const line of draws) {
+      g.fillStyle = "#f3e7d8";
+      for (const l of wrap(g, line.join(" ").replace(/ \./g, "."), 400)) { g.fillText(l, 1150, y); y += 30; }
+      y += 12;
+    }
+  }
+  if (message) { g.fillStyle = good ? "#7fd99a" : "#f2b35a"; g.font = `700 30px ${SERIF}`; const ls = wrap(g, message, W - 100); ls.forEach((l, i) => g.fillText(l, 50, H - 40 - (ls.length - 1 - i) * 36)); }
+  return done(g, W, H);
+}
+
+// The Stacks' board: the three questions, the Press's answers, and whether each came from its reading.
+export function stackBoard(doc, {orderN, orders, desk, answers, trap, message, good, questions}) {
+  const W = 1600, H = Math.round(W * 1.9 / 5.8);
+  const [, g] = canvas(doc, W, H);
+  g.fillStyle = "#1d1726"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#c3b2dc"; g.font = `600 24px ${MONO}`;
+  g.fillText(`ORDER ${orderN + 1} OF ${orders}  ·  ON THE READING DESK: ${desk.length ? desk.map((b) => b.toUpperCase()).join(", ") : "NOTHING"}`, 50, 54);
+  const list = answers ? [...answers, ...(trap ? [trap] : [])] : (questions || []).map((q) => ({question: q}));
+  list.forEach((a, i) => {
+    const y = 110 + i * 74;
+    g.fillStyle = "#f1ece2"; g.font = `700 34px ${MONO}`; g.fillText(a.question + " …", 50, y + 6);
+    if (!a.words) { g.fillStyle = "#8a7d9c"; g.font = `italic 30px ${SERIF}`; g.fillText(i ? "" : "Stock the desk, then pull READ: the Press answers from what it read.", 620, y + 6); return; }
+    g.fillStyle = a.read ? "#7fd99a" : "#f08070"; g.font = `400 32px ${SERIF}`;
+    g.fillText(a.words.join(" ").replace(/ \./g, "."), 620, y + 6);
+    g.font = `600 19px ${MONO}`; g.fillText(a.read ? "FROM ITS READING" : "A GUESS: IT NEVER READ THIS", 620, y + 34);
+  });
+  if (message) { g.fillStyle = good ? "#7fd99a" : "#f2b35a"; g.font = `700 30px ${SERIF}`; const ls = wrap(g, message, W - 100); ls.forEach((l, i) => g.fillText(l, 50, H - 36 - (ls.length - 1 - i) * 36)); }
+  return done(g, W, H);
+}
+
 export const PLAQUES = {
   start: {kicker: "Start here", title: "How a language model writes", w: 1.95, h: 2.25, bodySize: 0.047,
-    body: "A large language model (the kind behind ChatGPT or Claude) does one thing over and over: it looks at the text so far and guesses the next small piece. Then it adds that piece and guesses again.\nInkling's Press works the same way, and tonight it has stopped. Fix its rooms one at a time, starting on your left."},
+    body: "A large language model (the kind behind ChatGPT or Claude) does one thing over and over: it looks at the text so far and guesses the next small piece. Then it adds that piece and guesses again.\nInkling's Press works the same way, and tonight it has stopped. Fix its four rooms one at a time, starting on your left."},
   log: {kicker: "Repair log", title: "Tonight's jobs", w: 1.95, h: 2.25, bodySize: 0.05},
-  next: {kicker: "Coming in the next build", title: "More rooms", w: 3.0, h: 1.5, bodySize: 0.042,
-    body: "The Furnace: how the Press picks a word (temperature).  The Stacks: where its words come from (training data).  The Gallery: what it pays attention to.  The Polishing Room: how a text predictor becomes an assistant."},
+  next: {kicker: "Coming in a later build", title: "More rooms", w: 3.0, h: 1.5, bodySize: 0.042,
+    body: "The Gallery: which earlier words it pays attention to (attention).  The Polishing Room: how a text predictor becomes a helpful assistant (fine-tuning)."},
   door1: {kicker: "Room 1", title: "The Cutting Room", w: 1.5, h: 1.05, body: "What the model reads: tokens."},
   door2: {kicker: "Room 2", title: "The Wager Room", w: 1.5, h: 1.05, body: "What the model does: bets on the next word."},
+  door3: {kicker: "Room 3", title: "The Furnace", w: 1.5, h: 1.05, body: "How it picks a word: temperature."},
+  door4: {kicker: "Room 4", title: "The Stacks", w: 1.5, h: 1.05, body: "Where its words come from: what it read."},
+  furn: {kicker: "Room 3 · The Furnace", title: "How hot to write", w: 2.4, h: 1.75, bodySize: 0.041,
+    body: "The Press has its bets. Now it has to pick one word. The furnace's heat (temperature) decides how: cold, it always takes its favourite; hot, it gives rare words a chance.\nTurn the heat with COOLER and HOTTER, pump the BELLOWS to see three draws, then SEND the setting that suits the job."},
+  stack: {kicker: "Room 4 · The Stacks", title: "It only knows what it read", w: 2.4, h: 1.75, bodySize: 0.041,
+    body: "Every word the Press writes comes from its reading. The reading desk holds three books.\nAim at a book on the shelf and press Use to put it on the desk (or take one off), then pull READ. Make it answer all three questions from its reading, not by guessing."},
   cut: {kicker: "Room 1 · The Cutting Room", title: "Letters are too small", w: 2.4, h: 1.75, bodySize: 0.042,
     body: "The Press can't set loose letters: there are too many. It needs bigger pieces that turn up often, called tokens.\nAim at the gap between two blocks on the bench and press Use to glue that pair. It glues everywhere the pair appears. You have 6 glues; get the bench down to the target."},
   bet: {kicker: "Room 2 · The Wager Room", title: "You are the model", w: 2.4, h: 1.75, bodySize: 0.042,
@@ -188,5 +251,6 @@ export const PLAQUES = {
 
 export function logPlaque(solved) {
   const mark = (b) => (b ? "✓" : "○");
-  return {...PLAQUES.log, body: `${mark(solved.cut)}  Room 1: cut the type into tokens\n${mark(solved.bet)}  Room 2: teach it to bet on the next word\n${solved.cut && solved.bet ? "✓  The Press is running. Watch the Page." : "○  Start the Press"}`};
+  const all = solved.cut && solved.bet && solved.furn && solved.stack;
+  return {...PLAQUES.log, body: `${mark(solved.cut)}  Room 1: cut the type into tokens\n${mark(solved.bet)}  Room 2: teach it to bet on the next word\n${mark(solved.furn)}  Room 3: set the furnace\n${mark(solved.stack)}  Room 4: stock its reading\n${all ? "✓  The Press is running. Watch the Page." : "○  Start the Press"}`};
 }

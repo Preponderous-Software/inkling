@@ -29,8 +29,8 @@ export function start() {
   rooms.hub = chord([110, 165, 220], "sine", 0.05);
   rooms.cut = chord([98, 147, 196, 247], "sine", 0.05);
   rooms.bet = chord([60, 120, 180], "triangle", 0.035);
-  rooms.scr = chord([82.4, 123.5, 164.8, 207.7], "sine", 0.045);
-  rooms.list = chord([73.4, 110, 146.8, 174.6], "sine", 0.045);
+  rooms.furn = chord([82.4, 123.5, 164.8, 207.7], "sine", 0.045);
+  rooms.stack = chord([73.4, 110, 146.8, 174.6], "sine", 0.045);
   rooms.prv = chord([65.4, 98, 130.8, 155.6], "triangle", 0.03);
   // the warmer tone
   const o = ctx.createOscillator(); o.type = "sine"; o.frequency.value = 330;
@@ -68,7 +68,7 @@ export function step(surface = "hub") {
   if (!ctx) return;
   const src = ctx.createBufferSource(); src.buffer = noise;
   const bp = ctx.createBiquadFilter(); bp.type = "bandpass";
-  bp.frequency.value = ({hub: 420, cut: 300, bet: 520, scr: 380, list: 610, prv: 470, wood: 700}[surface] || 420) * (0.9 + Math.random() * 0.2); bp.Q.value = 1.2;
+  bp.frequency.value = ({hub: 420, cut: 300, bet: 520, furn: 380, stack: 610, prv: 470, wood: 700}[surface] || 420) * (0.9 + Math.random() * 0.2); bp.Q.value = 1.2;
   const g = ctx.createGain(), t = ctx.currentTime;
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.09, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0005, t + 0.11);
   src.connect(bp); bp.connect(g); g.connect(master);
