@@ -1,5 +1,6 @@
-// Inkling: a first-person game about how language models write. The Press Hall and two rooms:
-// the Cutting Room (tokens) and the Wager Room (next-word probabilities). Built on Tangle's engine
+// Inkling: a first-person game about how language models write. The Press Hall and four rooms:
+// the Cutting Room (tokens), the Wager Room (next-word probabilities), the Furnace (temperature) and
+// the Stacks (training data). Built on Tangle's engine
 // host (engine/host.cpp, Strata's web kit); the walking, camera and card code follow Tangle's.
 import {v3, MeshBuilder} from "./geom.js";
 import * as Walk from "./walk.js";
@@ -9,6 +10,8 @@ import * as Audio from "./audio.js";
 import * as M from "./model.js";
 import * as G from "./glue.js";
 import * as Wg from "./wager.js";
+import * as F from "./furnace.js";
+import * as S from "./stacks.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -32,16 +35,19 @@ document.documentElement.style.setProperty("--ui", settings.text);
 
 const newWager = () => ({rounds: Wg.pick(rng), r: 0, chips: [0, 0, 0, 0], revealed: false, you: 0, model: 0});
 const state = {
-  solved: {cut: !!(saved.solved && saved.solved.cut), bet: !!(saved.solved && saved.solved.bet)},
-  ended: !!saved.ended,
+  solved: Object.fromEntries(["cut", "bet", "furn", "stack"].map((k) => [k, !!(saved.solved && saved.solved[k])])),
+  // a save from the two-room build may say "ended"; with rooms 3 and 4 still to fix, it isn't
+  ended: !!saved.ended && ["cut", "bet", "furn", "stack"].every((k) => saved.solved && saved.solved[k]),
+  furn: {t: 3, job: 0, draws: null, drawnAt: -1, done: false}, furnMsg: "", furnGood: false,
+  stack: {order: 0, desk: [...S.START], answers: null, trap: null, done: false}, stackMsg: "", stackGood: false,
   glue: G.start(), cutMsg: "", cutGood: false,
   wager: newWager(), betMsg: "", betGood: false,
   seenRooms: new Set(saved.seenRooms || []),
   room: "hub", card: "title", frames: 0,
   page: {written: [], current: [], next: 0, pause: 0},
 };
-const pressOn = () => state.solved.cut && state.solved.bet;
-const hasProgress = state.solved.cut || state.solved.bet || state.seenRooms.size > 0;
+const pressOn = () => state.solved.cut && state.solved.bet && state.solved.furn && state.solved.stack;
+const hasProgress = Object.values(state.solved).some(Boolean) || state.seenRooms.size > 0;
 function save() {
   store.set(SAVE_KEY, JSON.stringify({solved: state.solved, ended: state.ended, seenRooms: [...state.seenRooms],
     pose: {x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch}}));
@@ -83,8 +89,9 @@ function rows(fn, list) {
 }
 
 // ------------------------------------------------------------------ building the house
-const SLOT = {shells: 1, props: 2, page: 10, start: 11, log: 12, next: 13, door1: 14, door2: 15,
-  cutPlaque: 20, cutBoard: 21, row0: 22, row1: 23, betPlaque: 30, betBoard: 31, betStrip: 32};
+const SLOT = {shells: 1, props: 2, page: 10, start: 11, log: 12, next: 13, door1: 14, door2: 15, door3: 16, door4: 17,
+  cutPlaque: 20, cutBoard: 21, row0: 22, row1: 23, betPlaque: 30, betBoard: 31, betStrip: 32,
+  furnPlaque: 40, furnBoard: 41, furnStrip: 42, stackPlaque: 50, stackBoard: 51, shelfStrip: 52};
 
 function panelMesh(slot, spec, c, normal) {
   texture(slot, Text.plaque(document, spec));
@@ -109,11 +116,17 @@ function buildScene() {
   panelMesh(SLOT.door2, Text.PLAQUES.door2, [H.x1 - 0.03, 1.75, -2.6], [-1, 0, 0]);
   panelMesh(SLOT.cutPlaque, Text.PLAQUES.cut, [-11.9, 1.85, World.CUT.z0 + 0.03], [0, 0, 1]);
   panelMesh(SLOT.betPlaque, Text.PLAQUES.bet, [11.9, 1.85, World.BET.z0 + 0.03], [0, 0, 1]);
+  panelMesh(SLOT.door3, Text.PLAQUES.door3, [-World.SDOOR.x, 3.55, H.z1 - 0.03], [0, 0, -1]);
+  panelMesh(SLOT.door4, Text.PLAQUES.door4, [World.SDOOR.x, 3.55, H.z1 - 0.03], [0, 0, -1]);
+  panelMesh(SLOT.furnPlaque, Text.PLAQUES.furn, [World.FURN.x0 + 0.03, 1.85, 12.6], [1, 0, 0]);
+  panelMesh(SLOT.stackPlaque, Text.PLAQUES.stack, [World.STACK.x1 - 0.03, 1.85, 12.6], [-1, 0, 0]);
   refreshLog();
   refreshPage();
   refreshTape();
   refreshCutBoard();
   refreshBet();
+  refreshFurn();
+  refreshStack();
   refreshLights();
   refreshItems();
   refreshPoints();
@@ -130,15 +143,11 @@ function refreshPage() {
     status = "Running: one word at a time.";
     good = true;
     lines = [...state.page.written.slice(-2).map((s) => s.map((w) => ({text: w}))), [...state.page.current.map((w) => ({text: w})), {text: " ", cursor: true}]];
-  } else if (state.solved.cut) {
-    status = "Stopped. Type set, but it can't tell which word comes next.";
-    lines = [[...STALLED.map((w) => ({text: w})), {text: " ? ", cursor: true}]];
-  } else if (state.solved.bet) {
-    status = "Stopped. It can guess, but the type is still loose letters.";
-    lines = [[...asLetters(STALLED), {text: " ? ", cursor: true}]];
   } else {
-    status = "Stopped. Loose letters, and no idea what comes next.";
-    lines = [[...asLetters(STALLED), {text: " ? ", cursor: true}]];
+    const broken = [["cut", "loose letters"], ["bet", "no idea what comes next"], ["furn", "no way to pick a word"], ["stack", "nothing new to read"]]
+      .filter(([k]) => !state.solved[k]).map(([, why]) => why);
+    status = `Stopped: ${broken.join(", ")}.`;
+    lines = [[...(state.solved.cut ? STALLED.map((w) => ({text: w})) : asLetters(STALLED)), {text: " ? ", cursor: true}]];
   }
   const P = World.PAGE;
   boardMesh(SLOT.page, Text.page(document, {status, lines, good}), P.c, [0, 0, 1], P.w, P.h);
@@ -149,8 +158,8 @@ function pageTick(t) {
   if (t < p.next) return;
   if (!p.queue || !p.queue.length) {
     if (p.current.length) { p.written.push(p.current); p.current = []; p.next = t + 1.6; refreshPage(); return; }
-    const opener = ["the captain", "the cook", "the old man", "the ship", "the baker", "today the"][Math.floor(rng() * 6)];
-    p.queue = [...M.words(opener), ...M.generate(M.FULL, opener, 0.8, 0, rng)];
+    const opener = ["the captain", "the cook", "the old man", "the ship", "the gardener", "the clockmaker", "today the"][Math.floor(rng() * 7)];
+    p.queue = [...M.words(opener), ...M.generate(S.ALL, opener, 0.8, 0, rng)];
   }
   p.current.push(p.queue.shift());
   p.next = t + 0.45;
@@ -160,8 +169,8 @@ function pageTick(t) {
     state.ended = true; save();
     setTimeout(() => debrief({
       title: "The Press is writing again.",
-      what: "Watch the Page. For each word it looks at the last two, bets on what comes next the way you did in the Wager Room, rolls a die weighted by those bets, and prints the winner as a token like the ones you glued. Then it does it again. Every sentence on the Page comes out of that loop.",
-      why: "Real language models run the same loop. They use a huge neural network instead of counting, look back over thousands of tokens instead of two, and have read trillions of words instead of sixty sentences. That's the end of this first build. The Furnace, the Stacks, the Gallery and the Polishing Room come next (see the plaque behind you).",
+      what: "Watch the Page. For each word the Press looks at the last two, bets on what comes next the way you did in the Wager Room, draws one word from those bets at the heat you set in the Furnace, and prints it as a token like the ones you glued. Every bet comes from the five books it has read, the ones you stocked in the Stacks. Then it does it again. Every sentence on the Page comes out of that loop.",
+      why: "Real language models run the same loop. They use a huge neural network instead of counting, look back over thousands of tokens instead of two, and have read trillions of words instead of a hundred sentences. That's the end of this build. The Gallery (attention) and the Polishing Room (fine-tuning) come next (see the plaque behind you).",
     }), 1400);
   }
 }
@@ -221,7 +230,7 @@ function solveCut() {
     what: `You glued the commonest pairs of letters into bigger pieces (${made}) and the bench shrank from 46 pieces to ${G.total(state.glue)}. Those pieces are tokens. Real tokenizers are built exactly this way: glue the commonest pair, again and again, across billions of words, until there are 50,000 to 200,000 tokens. Common words end up as one token; rare words as several.`,
     why: "A model never sees letters, only tokens, and fewer tokens means more text fits in what it can look at. It also explains a famous slip: asked how many r's are in “strawberry”, a model sees something like str + aw + berry, three tokens and not ten letters, so it has to guess.",
   });
-  after(() => objective(state.solved.bet ? "Go back to the Press Hall and watch the Page." : "Back to the hall, then through the far door: Room 2, the Wager Room."));
+  after(() => objective(nextObjective()));
 }
 
 // ------------------------------------------------------------------ Room 2: the Wager Room
@@ -289,7 +298,135 @@ function solveBet() {
     what: `Five times you spread ten chips over the words that might come next. Your total surprise was ${w.you.toFixed(1)} bits; the counting model's was ${w.model.toFixed(1)}. Surprise measures how little you'd bet on what really came next: 0 bits if every chip was on it, 6.6 if none was.`,
     why: "This is the whole job of a language model: put a probability on every possible next token. Training measures exactly this surprise and nudges the model, over trillions of words, to be a little less surprised each time. Spreading your bets is safer than all on one: a sure bet that's wrong costs the most, so models learn to hedge.",
   });
-  after(() => objective(state.solved.cut ? "Go back to the Press Hall and watch the Page." : "Back to the hall, then through the far door: Room 1, the Cutting Room."));
+  after(() => objective(nextObjective()));
+}
+
+// ------------------------------------------------------------------ Room 3: the Furnace
+const furnTemp = () => F.SETTINGS[state.furn.t];
+const FURN_LABEL = {cooler: "COOLER", hotter: "HOTTER", bellows: "BELLOWS", send: "SEND", next: "NEXT JOB"};
+function refreshFurn() {
+  const f = state.furn, job = F.JOBS[f.job];
+  const img = Text.furnBoard(document, {job, jobN: f.job, jobs: F.JOBS.length, temp: furnTemp(), bars: F.bars(M.FULL, job.prompt, furnTemp()),
+    draws: f.drawnAt === f.t ? f.draws : null, message: state.furnMsg, good: state.furnGood});
+  const B = World.FURN_BOARD;
+  boardMesh(SLOT.furnBoard, img, B.c, [0, 0, -1], B.w, B.h);
+  // the button labels along the console's back edge (you face south, so left to right runs +x to -x)
+  const K = World.CONSOLE, width = K.x1 - K.x0;
+  const labels = World.FURN_KEYS.map((k, i) => ({text: FURN_LABEL[k], at: K.x1 - World.furnKeyX(i), color: k === "next" ? (f.done && f.job < F.JOBS.length - 1 ? "#7fd99a" : "#6f6a66") : "#f2b35a"}));
+  texture(SLOT.furnStrip, Text.strip(document, labels, width, 0.24));
+  const m = new MeshBuilder();
+  m.panel([(K.x0 + K.x1) / 2, K.h + 0.15, K.z1 - 0.24], v3.norm([0, 0.84, -0.55]), width, 0.24);
+  mesh(SLOT.furnStrip, m, SLOT.furnStrip, MESH_UNLIT);
+}
+function furnPress(k) {
+  const f = state.furn, job = F.JOBS[f.job];
+  if (state.solved.furn && f.job >= F.JOBS.length - 1 && f.done && k !== "cooler" && k !== "hotter" && k !== "bellows") { say("The furnace is set. Play with the heat if you like.", 3000); return; }
+  if (k === "cooler" || k === "hotter") {
+    const t = Math.max(0, Math.min(F.SETTINGS.length - 1, f.t + (k === "hotter" ? 1 : -1)));
+    if (t === f.t) { Audio.cue("nope"); say(k === "hotter" ? "That's as hot as it goes." : "That's as cold as it goes: it always takes its favourite word.", 3000); return; }
+    f.t = t; state.furnMsg = ""; Audio.cue("click");
+  } else if (k === "bellows") {
+    f.draws = F.draw(M.FULL, job.prompt, furnTemp(), rng); f.drawnAt = f.t; state.furnMsg = ""; Audio.cue("open");
+  } else if (k === "send") {
+    if (f.done) { say("This job is done. Press NEXT JOB.", 3000); return; }
+    if (f.drawnAt !== f.t) { Audio.cue("nope"); state.furnMsg = "Pump the bellows first, to see what this heat writes."; state.furnGood = false; }
+    else {
+      const j = F.judge(job, furnTemp());
+      if (j.ok) {
+        f.done = true; state.furnGood = true; Audio.cue("gate");
+        state.furnMsg = f.job < F.JOBS.length - 1 ? "Right for the job. Press NEXT JOB." : "Right for the job.";
+        if (f.job >= F.JOBS.length - 1) { refreshFurn(); refreshItems(); refreshLights(); solveFurn(); return; }
+      } else { Audio.cue("nope"); state.furnMsg = j.msg; state.furnGood = false; }
+    }
+  } else if (k === "next") {
+    if (!f.done) { Audio.cue("nope"); say("Send a setting that suits this job first.", 3000); return; }
+    if (f.job >= F.JOBS.length - 1) return;
+    f.job++; f.done = false; f.draws = null; f.drawnAt = -1; state.furnMsg = ""; Audio.cue("open");
+    objective(`Job ${f.job + 1} of ${F.JOBS.length}: ${F.JOBS[f.job].ask}`);
+  }
+  refreshFurn(); refreshItems(); refreshLights();
+}
+function solveFurn() {
+  state.solved.furn = true; save();
+  refreshLog(); refreshPage();
+  Audio.cue("solve");
+  debrief({
+    title: "You set the temperature.",
+    what: "The Press's bets never changed: only how it drew from them. Cold (0), it always took its favourite word, so the sign came out the same every time. Around 0.7 to 1 it usually took a likely word but sometimes its second or third choice, so each line was new and still made sense. Hot, the rare words got real chances and the lines fell apart.",
+    why: "Every chatbot has this dial, called temperature. Low settings suit answers that should be the same every time (facts, code); middling ones suit writing; very high ones produce nonsense. It's also why asking the same question twice can get two different answers: the model draws its words, it doesn't look them up.",
+  });
+  after(() => objective(nextObjective()));
+}
+
+// ------------------------------------------------------------------ Room 4: the Stacks
+const BOOK_RGB = {sea: [0.2, 0.42, 0.72], kitchen: [0.8, 0.46, 0.2], village: [0.36, 0.6, 0.3], garden: [0.62, 0.78, 0.28], clock: [0.62, 0.5, 0.26]};
+function refreshStack() {
+  const st = state.stack;
+  const img = Text.stackBoard(document, {orderN: st.order, orders: S.ORDERS.length, desk: st.desk.map((id) => S.book(id).name),
+    answers: st.answers, trap: st.trap, message: state.stackMsg, good: state.stackGood,
+    questions: S.ORDERS[st.order].questions});
+  const B = World.STACK_BOARD;
+  boardMesh(SLOT.stackBoard, img, B.c, [0, 0, -1], B.w, B.h);
+  // the book names along the shelf's front edge, under each book's place
+  const Sh = World.SHELF, width = Sh.x1 - Sh.x0;
+  const labels = S.BOOKS.map((b, i) => ({text: b.name, at: Sh.x1 - World.shelfX(i), color: st.desk.includes(b.id) ? "#6f6a66" : "#f1ece2"}));
+  texture(SLOT.shelfStrip, Text.strip(document, labels, width, 0.16));
+  const m = new MeshBuilder();
+  m.panel([(Sh.x0 + Sh.x1) / 2, Sh.y - 0.2, Sh.z0 - 0.012], [0, 0, -1], width, 0.16);
+  mesh(SLOT.shelfStrip, m, SLOT.shelfStrip, MESH_UNLIT);
+}
+function bookPress(id) {
+  const st = state.stack;
+  if (st.done && st.order >= S.ORDERS.length - 1) { say("The Stacks are stocked.", 2500); return; }
+  if (st.desk.includes(id)) { st.desk = st.desk.filter((b) => b !== id); Audio.cue("click"); }
+  else if (st.desk.length >= S.SLOTS) { Audio.cue("nope"); say("The desk holds three books. Take one off first (aim at it on the desk).", 4000, true); return; }
+  else { st.desk = [...st.desk, id]; Audio.cue("click"); }
+  st.answers = null; st.done = false; state.stackMsg = "";
+  refreshStack(); refreshItems();
+}
+function readBooks() {
+  const st = state.stack;
+  if (st.done) { say(st.order < S.ORDERS.length - 1 ? "Press NEXT for the next order." : "The Stacks are stocked.", 3000); return; }
+  if (!st.desk.length) { Audio.cue("nope"); say("Put some books on the desk first.", 3000); return; }
+  const c = S.check(st.desk, st.order);
+  st.answers = c.answers;
+  if (c.solved) {
+    st.done = true; state.stackGood = true; Audio.cue("gate");
+    if (st.order < S.ORDERS.length - 1) state.stackMsg = "All three answered from its reading. Press NEXT for the next order.";
+    else {
+      st.trap = S.answer(S.trainOn(st.desk), S.TRAP);
+      state.stackMsg = `All three from its reading. Then a visitor asked “${S.TRAP}”, which no book here covers. It answered anyway.`;
+      refreshStack(); refreshItems();
+      setTimeout(solveStack, driven ? 0 : 2600);
+      return;
+    }
+  } else {
+    const miss = c.answers.filter((a) => !a.read).map((a) => `“${a.question}”`);
+    state.stackGood = false; Audio.cue("nope");
+    state.stackMsg = `It guessed at ${miss.join(" and ")}: it never read about that, but it answered just as confidently. Swap in the book that would know.`;
+  }
+  refreshStack(); refreshItems();
+}
+function nextOrder() {
+  const st = state.stack;
+  if (!st.done) { Audio.cue("nope"); say("Get all three questions answered from its reading first.", 3000); return; }
+  if (st.order >= S.ORDERS.length - 1) return;
+  st.order++; st.done = false; st.answers = null; state.stackMsg = ""; Audio.cue("open");
+  refreshStack(); refreshItems();
+  objective(`Order ${st.order + 1} of ${S.ORDERS.length}: stock the desk so the Press answers all three questions from its reading.`);
+}
+function solveStack() {
+  if (state.solved.stack) return;
+  state.solved.stack = true; save();
+  refreshLog(); refreshPage(); refreshLights();
+  Audio.cue("solve");
+  const t = state.stack.trap;
+  debrief({
+    title: "You stocked its reading.",
+    what: `The Press could only answer from the books on its desk. With the right three it answered every question from its reading. With a book missing it still answered, just as smoothly, by stitching together words it did know. And asked “${S.TRAP}”, it said “${t ? t.words.join(" ").replace(/ \./g, ".") : "something"}”: fluent, confident, and made up.`,
+    why: "A real model's reading is its training data: everything it knows comes from text it was trained on. Like the Press, it has no built-in way to say “I never read about that”, so when it doesn't know it can still produce something that sounds right. That's called a hallucination, and it's why answers about things a model can't have read deserve checking.",
+  });
+  after(() => objective(nextObjective()));
 }
 
 // ------------------------------------------------------------------ items, points, lights
@@ -325,6 +462,26 @@ function refreshItems(now = 0) {
   });
   items.push([0, World.TAKE.x, T.h + (down("take") ? 0.01 : 0.03), World.TAKE.z, 0.32, 0.06, 0.32, ...glow([0.85, 0.6, 0.25], "take")]);
   items.push([0, World.REVEAL.x, T.h + (down("reveal") ? 0.01 : 0.03), World.REVEAL.z, 0.32, 0.06, 0.32, ...glow(w.revealed ? [0.3, 0.7, 0.45] : [0.85, 0.6, 0.25], "reveal")]);
+  // Room 3: the fire (bigger and whiter as it heats), the console's buttons
+  const heat = furnTemp() / 2.6, Fi = World.FIRE;
+  items.push([0, Fi.x, Fi.y - 0.28 + heat * 0.12, Fi.z, 0.8, 0.12 + heat * 0.35, 0.3, 1.0, 0.35 + heat * 0.45, 0.1 + heat * 0.35]);
+  items.push([0, Fi.x, Fi.y - 0.34, Fi.z + 0.05, 0.95, 0.06, 0.35, 0.25, 0.08, 0.04]);
+  const f = state.furn;
+  World.FURN_KEYS.forEach((k, i) => {
+    const id = `fk:${k}`, ready = k === "next" ? f.done && f.job < F.JOBS.length - 1 : true;
+    const col = !ready ? [0.3, 0.3, 0.32] : k === "cooler" ? [0.3, 0.55, 0.85] : k === "hotter" ? [0.9, 0.4, 0.2] : k === "bellows" ? [0.7, 0.55, 0.3] : k === "send" ? [0.85, 0.65, 0.25] : [0.3, 0.72, 0.45];
+    items.push([0, World.furnKeyX(i), World.CONSOLE.h + (down(id) ? 0.01 : 0.03), (World.CONSOLE.z0 + World.CONSOLE.z1) / 2 - 0.05, 0.4, 0.06, 0.34, ...glow(col, id)]);
+  });
+  // Room 4: books on the shelf (standing) or on the desk (lying flat), READ and NEXT
+  const st = state.stack;
+  S.BOOKS.forEach((b, i) => {
+    const id = `book:${b.id}`, col = glow(BOOK_RGB[b.id], id), k = st.desk.indexOf(b.id);
+    if (k < 0) items.push([0, World.shelfX(i), World.SHELF.y + 0.27, World.SHELF.z0 + 0.22, 0.3, 0.54, 0.36, ...col]);
+    else items.push([0, World.slotX(k), World.READ_DESK.h + 0.05, (World.READ_DESK.z0 + World.READ_DESK.z1) / 2, 0.62, 0.09, 0.44, ...col]);
+  });
+  const SK = World.STACK_KEYS;
+  items.push([0, SK.read.x, 1.04 + (down("read") ? -0.02 : 0), SK.read.z, 0.3, 0.08, 0.3, ...glow([0.85, 0.65, 0.25], "read")]);
+  items.push([0, SK.next.x, 1.04 + (down("snext") ? -0.02 : 0), SK.next.z, 0.3, 0.08, 0.3, ...glow(st.done && st.order < S.ORDERS.length - 1 ? [0.3, 0.72, 0.45] : [0.3, 0.3, 0.32], "snext")]);
   rows(mod._tangle_items, items);
 }
 function refreshPoints(t = 0) {
@@ -343,7 +500,7 @@ function refreshPoints(t = 0) {
   }
   rows(mod._tangle_points, pts);
 }
-function refreshLights() { rows(mod._tangle_lights, World.lights(pressOn())); }
+function refreshLights() { rows(mod._tangle_lights, World.lights(pressOn(), furnTemp())); }
 
 // ------------------------------------------------------------------ aiming and pressing
 let focus = null;
@@ -365,6 +522,16 @@ function targets() {
     World.SLOT_Z.forEach((z, k) => t.push({id: `slot${k}`, lo: [World.STACK_X - 0.28, T.h - 0.02, z - 0.34], hi: [World.MODEL_X + 0.1, T.h + 0.42, z + 0.34]}));
     for (const [id, p] of [["take", World.TAKE], ["reveal", World.REVEAL]]) t.push({id, lo: [p.x - 0.2, T.h - 0.02, p.z - 0.2], hi: [p.x + 0.2, T.h + 0.12, p.z + 0.2]});
   }
+  // Room 3: the console's buttons
+  const K = World.CONSOLE, kz = (K.z0 + K.z1) / 2 - 0.05;
+  World.FURN_KEYS.forEach((k, i) => t.push({id: `fk:${k}`, lo: [World.furnKeyX(i) - 0.22, K.h - 0.02, kz - 0.2], hi: [World.furnKeyX(i) + 0.22, K.h + 0.12, kz + 0.2]}));
+  // Room 4: the books where they are, READ and NEXT
+  S.BOOKS.forEach((b, i) => {
+    const k = state.stack.desk.indexOf(b.id);
+    if (k < 0) t.push({id: `book:${b.id}`, lo: [World.shelfX(i) - 0.2, World.SHELF.y, World.SHELF.z0], hi: [World.shelfX(i) + 0.2, World.SHELF.y + 0.56, World.SHELF.z1]});
+    else t.push({id: `book:${b.id}`, lo: [World.slotX(k) - 0.34, World.READ_DESK.h - 0.02, World.READ_DESK.z0], hi: [World.slotX(k) + 0.34, World.READ_DESK.h + 0.14, World.READ_DESK.z1]});
+  });
+  for (const [id, p] of [["read", World.STACK_KEYS.read], ["snext", World.STACK_KEYS.next]]) t.push({id, lo: [p.x - 0.22, 0.95, p.z - 0.22], hi: [p.x + 0.22, 1.16, p.z + 0.22]});
   return t;
 }
 // The bench: where the look ray meets the blocks' top, and which gap (or block) that is.
@@ -408,6 +575,14 @@ function label(id) {
   }
   if (id === "take") return "take back all your chips";
   if (id === "reveal") return state.wager.revealed ? "next sentence" : "reveal the real next word";
+  if (id.startsWith("fk:")) {
+    const k = id.slice(3), f = state.furn;
+    return {cooler: `cool the furnace (now ${furnTemp().toFixed(1)})`, hotter: `heat the furnace (now ${furnTemp().toFixed(1)})`, bellows: "pump the bellows: draw three lines at this heat",
+      send: "send this heat for the job", next: f.done ? "next job" : "next job (finish this one first)"}[k];
+  }
+  if (id.startsWith("book:")) { const b = S.book(id.slice(5)); return state.stack.desk.includes(b.id) ? `take “${b.name}” off the desk` : `put “${b.name}” on the reading desk`; }
+  if (id === "read") return "READ: the Press reads the desk's books and answers the questions";
+  if (id === "snext") return state.stack.done ? "next order" : "next order (finish this one first)";
   return id;
 }
 function press(id) {
@@ -418,6 +593,10 @@ function press(id) {
   if (id.startsWith("slot")) { chip(Number(id.slice(4))); return; }
   if (id === "take") { takeBack(); return; }
   if (id === "reveal") { reveal(); return; }
+  if (id.startsWith("fk:")) { furnPress(id.slice(3)); return; }
+  if (id.startsWith("book:")) { bookPress(id.slice(5)); return; }
+  if (id === "read") { readBooks(); return; }
+  if (id === "snext") { nextOrder(); return; }
 }
 // Number keys at the table: 1-4 put a chip on a word, 5 takes back, Enter reveals.
 function pressNth(n) {
@@ -531,11 +710,13 @@ function intro() {
 function nextObjective() {
   if (!state.solved.cut) return "Take the hall's west door (on the left as you face the Page): Room 1, the Cutting Room.";
   if (!state.solved.bet) return "Take the hall's east door (on the right as you face the Page): Room 2, the Wager Room.";
+  if (!state.solved.furn) return "Take the left-hand door in the wall behind you as you face the Page: Room 3, the Furnace.";
+  if (!state.solved.stack) return "Take the right-hand door in the wall behind you as you face the Page: Room 4, the Stacks.";
   return "Go back to the Press Hall and watch the Page.";
 }
 function welcomeBack() { objective(nextObjective()); }
 
-function roomAt(x) { return x < World.HUB.x0 - 1.5 ? "cut" : x > World.HUB.x1 + 1.5 ? "bet" : "hub"; }
+const roomAt = (x, z) => World.roomAt(x, z);
 function enterRoom(r) {
   Audio.room(r);
   if (r === "hub" && pressOn() && !state.ended) { objective("Watch the Page: the Press is writing again."); say("The Press has started. Watch the Page.", 5000, true); }
@@ -550,6 +731,16 @@ function enterRoom(r) {
     say("The Wager Room. The board on the far wall shows a sentence cut off before a word.", 6000);
     say("On the table: four words that might come next. Aim at a word's patch of felt and press Use to put a chip on it.", 7500);
     objective("Place all ten chips on the words you think come next, then press REVEAL (right end of the table).");
+  }
+  if (r === "furn" && !state.solved.furn) {
+    say("The Furnace. The Press has its bets; this is where it picks one word from them.", 6500);
+    say("The board shows its bets as bars. Change the heat on the console and watch the bars change, then pump the bellows.", 7500);
+    objective(`Job 1 of ${F.JOBS.length}: ${F.JOBS[0].ask}`);
+  }
+  if (r === "stack" && !state.solved.stack) {
+    say("The Stacks. Everything the Press knows, it read here. Its desk holds tonight's three books.", 6500);
+    say("Pull READ to hear what it answers now. Then swap books between the shelf and the desk.", 7000);
+    objective("Stock the reading desk so the Press answers all three questions on the board from its reading, then pull READ.");
   }
 }
 
@@ -656,12 +847,12 @@ function tick(t, now) {
     if (t - lastSave > 3) { lastSave = t; save(); }
   }
   kit.cam.tx = me.x; kit.cam.ty = me.y + Walk.EYE; kit.cam.tz = me.z; kit.cam.dist = 1;
-  const r = roomAt(me.x);
+  const r = roomAt(me.x, me.z);
   if (r !== state.room) { state.room = r; enterRoom(r); }
   if (pressOn() && r === "hub" && !state.card) pageTick(t);
   if (pressOn() && t - lastPointsT > 0.05) { lastPointsT = t; refreshPoints(t); }
   const prev = focus && focus.id;
-  focus = (r === "cut" || r === "bet") && !state.card ? aim(Walk.lookDir(me.yaw, me.pitch)) : null;
+  focus = r !== "hub" && !state.card ? aim(Walk.lookDir(me.yaw, me.pitch)) : null;
   if (focus && focus.id === "block") focus = null;
   const sel = focus && focus.id.startsWith("g:") ? focus.id.split(":").map(Number) : null;
   const want = sel ? {r: sel[1], k: sel[2]} : null;
@@ -698,14 +889,14 @@ async function boot() {
   ambient = software ? 0.62 : 0.45; fovNow = settings.fov;
   mod._tangle_view(ambient, fovNow);
   buildScene();
-  state.room = roomAt(me.x);
+  state.room = roomAt(me.x, me.z);
   if (driven) { setCard(null); welcomeBack(); } else { setCard("title"); $("begin").focus(); }
   if (!driven) kit.start();
   StrataLoader.done();
   for (const l of document.querySelectorAll(".sk-loader")) if (StrataLoader.state === "done") l.hidden = true;
   // tools/shots.cjs drives the game through this
   window.__inkling = {
-    state, G, Wg, get me() { return me; },
+    state, G, Wg, F, S, get me() { return me; },
     pose(x, z, yaw, pitch = 0) { me = {...me, x, z, y: 0, yaw, pitch}; Object.assign(kit.cam, {yaw, pitch, tx: x, ty: Walk.EYE, tz: z}); camSeen = {yaw, pitch}; },
     press, card: setCard, openMenu, play, debrief,
     reset() { store.set(SAVE_KEY, "{}"); },
