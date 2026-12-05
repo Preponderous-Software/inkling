@@ -1,0 +1,4 @@
+{
+  "inkling.settings": "{\"sens\":1.4,\"invert\":true,\"sound\":false,\"fov\":74,\"text\":1.2}",
+  "inkling.v1": "{\"solved\":{\"cut\":true,\"bet\":true,\"furn\":true,\"stack\":true},\"ended\":true,\"seenRooms\":[\"cut\",\"bet\",\"furn\",\"stack\",\"hub\"],\"pose\":{\"x\":0,\"z\":2.5,\"yaw\":-1.5708,\"pitch\":0.1}}"
+}
