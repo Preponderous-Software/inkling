@@ -16,42 +16,41 @@ import * as G from "./glue.js";
 import * as Wg from "./wager.js";
 import * as F from "./furnace.js";
 import * as S from "./stacks.js";
+import {SAVE_KEY, SETTINGS_KEY, parseRecord, loadSettings, restoreProgress, restorePose, saveRecord} from "./save.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const driven = params.get("drive") === "1";
 const rng = driven ? M.seeded(7) : Math.random;
-const SAVE_KEY = "inkling.v1", SETTINGS_KEY = "inkling.settings";
 Audio.roomNames(["hub", "cut", "bet", "furn", "stack", "prv"]);
 
-if (params.has("new")) store.set("inkling.v1", "{}");  // play-inkling.bat new
-const read = (k) => { try { return JSON.parse(store.get(k) || "{}"); } catch (e) { return {}; } };
-const saved = read(SAVE_KEY);
-const settings = Object.assign({sens: 1, invert: false, sound: true, fov: 66, text: 1}, read(SETTINGS_KEY));
+if (params.has("new")) store.set(SAVE_KEY, "{}");  // play-inkling.bat new
+const saved = parseRecord(store.get(SAVE_KEY));   // the save format: src/save.js
+const progress = restoreProgress(saved);
+const settings = loadSettings(store.get(SETTINGS_KEY));
 
 const newWager = () => ({rounds: Wg.pick(rng), r: 0, chips: [0, 0, 0, 0], revealed: false, you: 0, model: 0});
 const state = {
-  solved: Object.fromEntries(["cut", "bet", "furn", "stack"].map((k) => [k, !!(saved.solved && saved.solved[k])])),
-  // a save from the two-room build may say "ended"; with rooms 3 and 4 still to fix, it isn't
-  ended: !!saved.ended && ["cut", "bet", "furn", "stack"].every((k) => saved.solved && saved.solved[k]),
+  solved: progress.solved,
+  ended: progress.ended,
   furn: {t: 3, job: 0, draws: null, drawnAt: -1, done: false}, furnMsg: "", furnGood: false,
   stack: {order: 0, desk: [...S.START], answers: null, trap: null, done: false}, stackMsg: "", stackGood: false,
   glue: G.start(), cutMsg: "", cutGood: false,
   wager: newWager(), betMsg: "", betGood: false,
-  seenRooms: new Set(saved.seenRooms || []),
+  seenRooms: progress.seenRooms,
   room: "hub", card: "title", frames: 0,
   page: {written: [], current: [], next: 0, pause: 0},
 };
 const pressOn = () => state.solved.cut && state.solved.bet && state.solved.furn && state.solved.stack;
 const hasProgress = Object.values(state.solved).some(Boolean) || state.seenRooms.size > 0;
 function save() {
-  store.set(SAVE_KEY, JSON.stringify({solved: state.solved, ended: state.ended, seenRooms: [...state.seenRooms],
-    pose: {x: me.x, z: me.z, yaw: me.yaw, pitch: me.pitch}}));
+  store.set(SAVE_KEY, saveRecord(state, me));
 }
 
 const collide = World.collision();
 let me = Walk.spawn(World.SPAWN.x, World.SPAWN.z, World.SPAWN.yaw, World.SPAWN.pitch);
-if (saved.pose && Number.isFinite(saved.pose.x)) me = Walk.spawn(saved.pose.x, saved.pose.z, saved.pose.yaw, saved.pose.pitch || 0);
+const pose = restorePose(saved);
+if (pose) me = Walk.spawn(pose.x, pose.z, pose.yaw, pose.pitch);
 let mod = null, kit = null;
 
 // ------------------------------------------------------------------ the shell (src/kit/shell.js)
