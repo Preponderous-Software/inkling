@@ -67,7 +67,7 @@ a word, 5 takes the chips back, and Enter reveals. On a phone: stick, drag, Use.
 
 ## Code
 
-Plain ES modules, no build step. The engine (`engine/`: Strata 0.7.0's web kit plus the room
+Plain ES modules, no build step. The engine (`engine/`: Strata's web kit plus the room
 engine first built for Tangle) and the game shell (`src/kit/`: walking, geometry, sound, the cards,
 menu, input and HUD) are [room-kit](https://github.com/Preponderous-Software/room-kit)'s, vendored
 and pinned (`tools/room-kit/PIN`). `tools/room-kit/update.sh` pulls a newer kit in;
