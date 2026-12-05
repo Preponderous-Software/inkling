@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as M from "../src/model.js";
 import * as F from "../src/furnace.js";
 import * as S from "../src/stacks.js";
-import * as Walk from "../src/walk.js";
+import * as Walk from "../src/kit/walk.js";
 import * as World from "../src/world.js";
 
 test("the Furnace: temperature 0 always writes the same line; heat spreads the bets", () => {

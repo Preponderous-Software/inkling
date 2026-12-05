@@ -1,0 +1,11 @@
+{
+  "page": "index.html",
+  "ready": "window.__inkling && window.__strataKit",
+  "api": "__inkling",
+  "poses": [
+    {"name": "hall", "pose": [0, 3.6, 1.5708, -0.08], "room": "hub"},
+    {"name": "cutting-room", "pose": [-10.0, 1.5, -0.05, 0.12], "room": "cut"},
+    {"name": "cutting-bench", "pose": [-17.1, 0.6, 0.05, 0.62], "room": "cut"}
+  ],
+  "player": true
+}
