@@ -1,7 +1,7 @@
 // The writing-house: the Press Hall and its first two rooms. Walls, floors, furniture, lights and the
 // fixed places the game logic needs. Metres, y up. Pure data + mesh building (no DOM, no engine).
 // Yaw: the walker looks along (-cos yaw, -sin yaw); yaw PI/2 faces north (-z), 0 west, PI east.
-import {MeshBuilder} from "./geom.js";
+import {MeshBuilder} from "./kit/geom.js";
 
 export const HUB = {x0: -6, z0: -6, x1: 6, z1: 6, h: 5};
 export const CUT = {x0: -20, z0: -6, x1: -9, z1: 6, h: 4.4};
