@@ -80,6 +80,8 @@ room-kit, then update.
 - `src/wager.js`: the Wager Room's rounds and surprise scoring.
 - `src/furnace.js`: the Furnace's jobs, its bets as bars and its draws.
 - `src/stacks.js`: the Stacks' two extra books, its orders, and answering from what's on the desk.
+- `src/save.js`: what the game keeps in localStorage (progress and settings) and how it reads it
+  back.
 - `src/world.js`: the rooms, furniture, collision and lights.
 - `src/text.js`: plaques and boards drawn to canvas textures.
 - `src/game.js`: the game: aiming, puzzles, the Page, captions, cards, input.
