@@ -1,4 +1,4 @@
-// The writing-house: the Press Hall and its first two rooms. Walls, floors, furniture, lights and the
+// The writing-house: the Press Hall and its four rooms. Walls, floors, furniture, lights and the
 // fixed places the game logic needs. Metres, y up. Pure data + mesh building (no DOM, no engine).
 // Yaw: the walker looks along (-cos yaw, -sin yaw); yaw PI/2 faces north (-z), 0 west, PI east.
 import {MeshBuilder} from "./kit/geom.js";
