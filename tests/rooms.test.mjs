@@ -24,6 +24,24 @@ test("each Furnace job takes exactly the settings in its band", () => {
   }
 });
 
+test("the Furnace's advice is never contradicted by the draws on the board", () => {
+  const [sign, fresh] = F.JOBS, N = 400;
+  // how many of N pumps of the bellows at 0.3 wrote the same line three times
+  const same = (job) => Array.from({length: N}, (_, i) => F.draw(M.FULL, job.prompt, 0.3, M.seeded(i + 1)))
+    .filter((lines) => new Set(lines.map((l) => l.join(" "))).size === 1).length;
+  const s = same(sign), f = same(fresh);
+  assert.ok(s > 0 && s < N, `the soup sign at 0.3: ${s} of ${N} pumps agree, so the advice can't say they differed`);
+  assert.ok(f < N / 2, `the captain at 0.3: only ${f} of ${N} pumps agree, so the advice can't say they all do`);
+  assert.doesNotMatch(F.judge(sign, 0.3).msg, /draws came out different/i);
+  assert.doesNotMatch(F.judge(fresh, 0.3).msg, /every draw is the same/i);
+});
+
+test("the Page writes at a heat that suits a fresh line, whatever the last job left the furnace at", () => {
+  const [, fresh, odd] = F.JOBS;
+  assert.equal(F.judge(fresh, F.PAGE_HEAT).ok, true);
+  assert.equal(F.judge(odd, F.PAGE_HEAT).ok, false);
+});
+
 test("the Stacks: each question needs one book; the right three answer from reading, the starting shelf doesn't", () => {
   S.ORDERS.forEach((order, i) => {
     const need = [...new Set(order.questions.map((q) => S.needs(q).id))];
