@@ -136,7 +136,7 @@ function pageTick(t) {
   if (!p.queue || !p.queue.length) {
     if (p.current.length) { p.written.push(p.current); p.current = []; p.next = t + 1.6; refreshPage(); return; }
     const opener = ["the captain", "the cook", "the old man", "the ship", "the gardener", "the clockmaker", "today the"][Math.floor(rng() * 7)];
-    p.queue = [...M.words(opener), ...M.generate(S.ALL, opener, 0.8, 0, rng)];
+    p.queue = [...M.words(opener), ...M.generate(S.ALL, opener, F.PAGE_HEAT, 0, rng)];
   }
   p.current.push(p.queue.shift());
   p.next = t + 0.45;
@@ -146,7 +146,7 @@ function pageTick(t) {
     state.ended = true; save();
     setTimeout(() => debrief({
       title: "The Press is writing again.",
-      what: "Watch the Page. For each word the Press looks at the last two, bets on what comes next the way you did in the Wager Room, draws one word from those bets at the heat you set in the Furnace, and prints it as a token like the ones you glued. Every bet comes from the five books it has read, the ones you stocked in the Stacks. Then it does it again. Every sentence on the Page comes out of that loop.",
+      what: `Watch the Page. Each sentence is started for it with two or three words. For each word after that, the Press looks at the last two, bets on what comes next the way you did in the Wager Room, draws one word from those bets at a middling heat (${F.PAGE_HEAT}, the kind that suited the Furnace's second job), and prints it as a token like the ones you glued. Every bet comes from the five books it has read, the ones you stocked in the Stacks. Then it does it again, word after word.`,
       why: "Real language models run the same loop. They use a huge neural network instead of counting, look back over thousands of tokens instead of two, and have read trillions of words instead of a hundred sentences. That's the end of this build. The Gallery (attention) and the Polishing Room (fine-tuning) come next (see the plaque behind you).",
     }), 1400);
   }

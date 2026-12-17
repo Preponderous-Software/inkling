@@ -40,9 +40,9 @@ of it, and each room is a puzzle you solve by understanding that part.
   ![The Stacks: three answers from its reading](docs/media/stacks.jpg)
 
 - **The Press runs.** With all four rooms fixed, the Press writes new sentences onto the Page, one
-  token at a time, at the heat you set, from all five books. Every word comes from a real language
-  model inside the game: a word trigram counter trained on about a hundred short sentences written
-  for Inkling.
+  token at a time, at a middling heat (0.8), from all five books. The game picks each sentence's
+  opening two or three words; every word after that comes from a real language model inside the
+  game: a word trigram counter trained on about a hundred short sentences written for Inkling.
 
   ![The Page, being written word by word](docs/media/press-running.jpg)
 
@@ -78,7 +78,8 @@ room-kit, then update.
 - `src/model.js`: the language model (trigram counts, temperature, top-k, sampling) and its reading.
 - `src/glue.js`: the Cutting Room's pair-gluing (byte-pair merging) and its target.
 - `src/wager.js`: the Wager Room's rounds and surprise scoring.
-- `src/furnace.js`: the Furnace's jobs, its bets as bars and its draws.
+- `src/furnace.js`: the Furnace's jobs, its bets as bars and its draws, and the heat the Page is
+  written at.
 - `src/stacks.js`: the Stacks' two extra books, its orders, and answering from what's on the desk.
 - `src/save.js`: what the game keeps in localStorage (progress and settings) and how it reads it
   back.

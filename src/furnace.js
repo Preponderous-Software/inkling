@@ -7,14 +7,17 @@ import * as M from "./model.js";
 
 export const SETTINGS = [0, 0.3, 0.7, 1.0, 1.6, 2.6];
 export const DRAWS = 3;
+// The heat the Press writes the Page at once it runs: fixed in the band for a fresh line that makes
+// sense, because the last job leaves the furnace far too hot for that.
+export const PAGE_HEAT = 0.8;
 
 export const JOBS = [
   {prompt: "the soup", lo: 0, hi: 0, title: "The same line every night",
     ask: "The kitchen wants its soup sign printed exactly the same way every time.",
-    tooHot: "The draws came out different. A sign that changes every night is no good: cool the furnace right down."},
+    tooHot: "At this heat the line can come out different each time. A sign that changes every night is no good: cool the furnace right down."},
   {prompt: "the captain", lo: 0.7, hi: 1.0, title: "A fresh line that makes sense",
     ask: "The Page needs a new line about the captain: different each time, but still sensible.",
-    tooCold: "Every draw is the same sentence. Warm it up so the Press sometimes takes its second or third choice.",
+    tooCold: "Too cold: the Press keeps going back to its favourite words. Warm it up so it takes its second or third choice more often.",
     tooHot: "Some of those draws don't make sense. Cool it a little: keep the variety, lose the nonsense."},
   {prompt: "the ship", lo: 1.6, hi: 9, title: "Surprise me",
     ask: "A poet wants the oddest lines the Press can make, words it would almost never pick.",
