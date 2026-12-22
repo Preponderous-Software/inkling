@@ -120,8 +120,9 @@ export function tapeRow(doc, {row, cells, sel}) {  // sel: the gap after token s
   return done(g, W, H);
 }
 
-// The Cutting Room's board: the count, the glue left, the target, the tokens you made.
-export function cutBoard(doc, {tokens, left, target, made, message, good}) {
+// The Cutting Room's board: the count, the glue left, the target, the tokens you made (or, on a bench
+// restored from a save, the ones the standard method makes).
+export function cutBoard(doc, {tokens, left, target, made, restored, message, good}) {
   const W = 1500, H = Math.round(W * 1.7 / 5.6);
   const [, g] = canvas(doc, W, H);
   g.fillStyle = "#1c2128"; g.fillRect(0, 0, W, H);
@@ -132,7 +133,7 @@ export function cutBoard(doc, {tokens, left, target, made, message, good}) {
   stat(50, "PIECES ON THE BENCH", tokens, tokens <= target ? "#7fd99a" : "#f1ece2");
   stat(560, "GLUE LEFT", left, "#f1ece2");
   stat(900, "TARGET", `${target} or fewer`, "#f2b35a");
-  g.fillStyle = "#9fb0c2"; g.font = `600 24px ${MONO}`; g.fillText("NEW TOKENS YOU GLUED", 50, 228);
+  g.fillStyle = "#9fb0c2"; g.font = `600 24px ${MONO}`; g.fillText(restored ? "NEW TOKENS THE STANDARD METHOD GLUES" : "NEW TOKENS YOU GLUED", 50, 228);
   if (made.length) chips(g, made.map((t) => ({text: t})), 50, 248, W - 50, 32);
   else { g.fillStyle = "#6f7d8c"; g.font = `italic 30px ${SERIF}`; g.fillText("none yet", 50, 286); }
   if (message) { g.fillStyle = good ? "#7fd99a" : "#f2b35a"; g.font = `700 32px ${SERIF}`; for (const [i, l] of wrap(g, message, W - 100).entries()) g.fillText(l, 50, H - 60 + i * 38 - (wrap(g, message, W - 100).length - 1) * 38); }

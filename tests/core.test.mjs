@@ -48,6 +48,15 @@ test("the target is reachable and well below the start", () => {
   assert.ok(G.PAR <= 26, `par ${G.PAR}`);
 });
 
+test("the standard method's bench uses all its glue and is at the target the README gives", () => {
+  const st = G.standard();
+  assert.equal(st.used, G.BUDGET);
+  assert.equal(st.made.length, G.BUDGET);
+  assert.equal(G.total(st), G.PAR);
+  assert.equal(G.PAR, 22);
+  assert.deepEqual(st.rows.map((r) => r.join("")), G.SENTENCES.map((s) => s.replaceAll(" ", "·")), "gluing never changes the text");
+});
+
 test("a careless player misses the target", () => {
   let st = G.start();
   for (let i = 0; i < G.BUDGET; i++) st = G.glue(st, st.rows[1][st.rows[1].length - 2], st.rows[1][st.rows[1].length - 1]);

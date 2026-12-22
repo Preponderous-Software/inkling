@@ -35,7 +35,9 @@ const state = {
   ended: progress.ended,
   furn: {t: 3, job: 0, draws: null, drawnAt: -1, done: false}, furnMsg: "", furnGood: false,
   stack: {order: 0, desk: [...S.START], answers: null, trap: null, done: false}, stackMsg: "", stackGood: false,
-  glue: G.start(), cutMsg: "", cutGood: false,
+  // the save says the Cutting Room is fixed, not how: a fixed bench comes back as the standard method leaves it
+  glue: progress.solved.cut ? G.standard() : G.start(), cutRestored: progress.solved.cut,
+  cutMsg: progress.solved.cut ? "The type is set. This is how the standard method does it: glue the commonest pair, every time." : "", cutGood: progress.solved.cut,
   wager: newWager(), betMsg: "", betGood: false,
   seenRooms: progress.seenRooms,
   room: "hub", card: "title", frames: 0,
@@ -164,7 +166,7 @@ function refreshTape() {
 }
 function refreshCutBoard() {
   const st = state.glue;
-  const img = Text.cutBoard(document, {tokens: G.total(st), left: G.BUDGET - st.used, target: G.PAR, made: st.made, message: state.cutMsg, good: state.cutGood});
+  const img = Text.cutBoard(document, {tokens: G.total(st), left: G.BUDGET - st.used, target: G.PAR, made: st.made, restored: state.cutRestored, message: state.cutMsg, good: state.cutGood});
   const B = World.CUT_BOARD;
   boardMesh(SLOT.cutBoard, img, B.c, [1, 0, 0], B.w, B.h);
 }

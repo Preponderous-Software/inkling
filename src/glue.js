@@ -37,10 +37,12 @@ export function commonest(rows) {
   }
   return best;
 }
-// The target: what always gluing the commonest pair reaches with the same budget.
-export function par() {
+// The bench as the standard method leaves it: the commonest pair glued each time, until the glue runs out.
+export function standard() {
   let st = start();
   while (st.used < BUDGET) { const [a, b] = commonest(st.rows); st = glue(st, a, b); }
-  return total(st);
+  return st;
 }
+// The target: how many pieces the standard method reaches with the same budget.
+export const par = () => total(standard());
 export const PAR = par();
