@@ -17,6 +17,7 @@ import * as Wg from "./wager.js";
 import * as F from "./furnace.js";
 import * as S from "./stacks.js";
 import {SAVE_KEY, SETTINGS_KEY, parseRecord, loadSettings, restoreProgress, restorePose, saveRecord} from "./save.js";
+import {reached} from "./reached.js";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -144,6 +145,7 @@ function pageTick(t) {
   refreshPage();
   if (!p.queue.length && !state.ended && state.room === "hub" && p.written.length >= 1) {
     state.ended = true; save();
+    reached("press-running");
     setTimeout(() => debrief({
       title: "The Press is writing again.",
       what: `Watch the Page. Each sentence is started for it with two or three words. For each word after that, the Press looks at the last two, bets on what comes next the way you did in the Wager Room, draws one word from those bets at a middling heat (${F.PAGE_HEAT}, the kind that suited the Furnace's second job), and prints it as a token like the ones you glued. Every bet comes from the five books it has read, the ones you stocked in the Stacks. Then it does it again, word after word.`,
@@ -174,6 +176,7 @@ function glueAt(r, k) {
   if (st.used >= G.BUDGET) { Audio.cue("nope"); say("No glue left. Press the red button at the end of the bench to start over.", 4500, true); return; }
   const a = st.rows[r][k], b = st.rows[r][k + 1], n = G.countPair(st.rows, a, b);
   state.glue = G.glue(st, a, b);
+  reached("first-glue");
   Audio.cue("click");
   const left = G.BUDGET - state.glue.used, total = G.total(state.glue);
   state.cutMsg = `Glued “${a}” + “${b}” in ${n} place${n === 1 ? "" : "s"}: ${n} fewer piece${n === 1 ? "" : "s"}.`;
@@ -198,6 +201,7 @@ function resetBench() {
 }
 function solveCut() {
   state.solved.cut = true; save();
+  reached("cutting-room-solved");
   state.cutMsg = `${G.total(state.glue)} pieces: the type is set. The Press can use these tokens.`; state.cutGood = true;
   refreshCutBoard(); refreshLog(); refreshPage(); refreshLights();
   Audio.cue("solve");
@@ -267,6 +271,7 @@ function reveal() {
 function solveBet() {
   const w = state.wager;
   state.solved.bet = true; save();
+  reached("wager-room-solved");
   state.betMsg = "Five rounds played. The Press knows how to bet."; state.betGood = true;
   refreshBet(); refreshItems(); refreshPoints(); refreshLog(); refreshPage(); refreshLights();
   Audio.cue("solve");
@@ -325,6 +330,7 @@ function furnPress(k) {
 }
 function solveFurn() {
   state.solved.furn = true; save();
+  reached("furnace-solved");
   refreshLog(); refreshPage();
   Audio.cue("solve");
   debrief({
@@ -395,6 +401,7 @@ function nextOrder() {
 function solveStack() {
   if (state.solved.stack) return;
   state.solved.stack = true; save();
+  reached("stacks-solved");
   refreshLog(); refreshPage(); refreshLights();
   Audio.cue("solve");
   const t = state.stack.trap;
