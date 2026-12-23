@@ -81,6 +81,7 @@ room-kit, then update.
 - `src/furnace.js`: the Furnace's jobs, its bets as bars and its draws, and the heat the Page is
   written at.
 - `src/stacks.js`: the Stacks' two extra books, its orders, and answering from what's on the desk.
+- `src/reached.js`: the play milestones the page announces (`arcade:reached` events) for the arcade to count.
 - `src/save.js`: what the game keeps in localStorage (progress and settings) and how it reads it
   back.
 - `src/world.js`: the rooms, furniture, collision and lights.
